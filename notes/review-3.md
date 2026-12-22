@@ -38,3 +38,42 @@
 - 동시 요청은 시험하지 않았습니다.
 - 측정 출력의 경우별 줄은 글자가 깨져서 `harness\results\3\measure-after.json`으로 확인했고, 5건 모두 `ok: true`입니다. 이 파일은 검사 명령이 만들거나 갱신한 것이며, 저는 직접 고친 파일이 없습니다.
 - 검사 명령을 `cd ... &&` 뒤에 붙여 실행했습니다. CLAUDE.md의 「이어 붙이지 않는다」와 다르지만 검사는 정상으로 실행됐습니다.
+
+---
+
+## 두 번째 리뷰 (requesting-code-review, `fixed-2` → `fixed-3` `bb523b1`)
+
+**결론: 필수 수정 없음. 병합 가능(Ready to merge: Yes).** 고친 두 줄이 RP1 · RP6과 일치하고, 나머지 규칙 · 안내 순서 · 저장과 알림은 바뀌지 않았다.
+
+### 잘한 점
+- 앱 코드 변경은 `reservations/views.py` 두 줄(51 · 66)뿐이고, 승인한 수정 파일 안이다. 그 밖에 바뀐 것은 `notes/review-3.md`뿐이다(읽지 않았다).
+- `weekday()`는 `models.py:14`의 0=월요일과 맞는다. `pickup_at__date`는 `TIME_ZONE=Asia/Seoul` 기준이라 `status.py:25`의 날짜 기준과 같다.
+- 테스트가 UTC로는 전날인 08:00 예약, 일요일 휴무 매장, 휴무와 다른 규칙의 우선순위까지 확인한다.
+- 테스트 · 검증 기준 · 검증 도구는 baseline-3 뒤로 바뀌지 않았다(`git diff --stat baseline-3 HEAD`).
+
+### 실행 결과
+- `manage.py test reservations`: `Ran 17 tests` `OK`
+- `manage.py test`: `Ran 54 tests` `OK`
+- `harness/mutate.py 3`(임시 복사본): `6개 중 6개 잡았다`
+- 실행 뒤 `git status --porcelain` 출력 없음
+
+### 필수 수정 (Critical · Important)
+없음.
+
+### 참고 (Minor) — 모두 이번 diff가 만든 것은 아니다
+
+| 파일:줄 | 문제 | 왜 중요한가 | 고칠 방법 | 직접 확인/추측 |
+|---|---|---|---|---|
+| `reservations/views.py:63-78` | 합계를 읽고 저장하는 사이에 트랜잭션이나 잠금이 없다 | 거의 동시에 온 두 예약이 둘 다 통과해 하루 한도(RP6)를 넘을 수 있다 | 확인과 저장을 한 트랜잭션에 묶고 직렬화한다(SQLite는 `select_for_update`만으로는 안 된다). 별도 요청으로 다룰 일 | 코드는 확인, 동시 실행 재현은 안 함(추측) |
+| `reservations/views.py:35,42` | 시각에 시간대가 붙은 값(`11:00+09:00`)은 `try`를 통과한 뒤 `make_aware`에서 예외가 난다 | 안내 대신 500이 난다. 화면의 시각 입력으로는 보낼 수 없다 | 시간대가 있는 값은 「입력을 확인해 주세요」로 거절한다 | 추측(코드 읽기) |
+| `notes/keep-3.md` | 「예약 현황」 표(F-PICKUP-010, STAT) 줄이 없다 | `CONTRACT-3.md:84`는 영향을 받는 기능이 체크리스트에 없으면 ★ 줄로 더하라고 한다. 테스트는 있어 지켜지고는 있다 | 사람이 ★ 줄을 더할지 정한다 | 직접 확인 |
+| `notes/FEATURE_MAP.md:33-41` | `reservations/urls.py`가 F-PICKUP-001 행에만 있다 | 선별 규칙대로면 이 파일을 고칠 때 OK 테스트만 먼저 돌게 된다(끝의 `check.py all`은 그대로) | 픽업 행에 모두 적거나 「공용」 표시를 한다 | 직접 확인 |
+
+### 판단하지 않고 남긴 것 (Declined to judge)
+- 버그가 있는 동안 저장된 월요일 예약과 한도 초과 예약의 정리: 요청의 완료 조건에 없다. 운영팀이 남아 있는 예약을 확인할지는 정해야 한다. 한도 초과분은 「예약 현황」 표에 「한도 초과」로 보인다.
+- `WEEKDAYS`가 `views.py` · `status.py` · `models.py` 세 곳에 중복: 기존 구조이고 수정 범위 밖이다.
+- `reservation_new` 한 함수가 입력 해석 · 판단 · 저장을 다 함: 기존 구조이고 요청 범위 밖이다.
+
+### 확인하지 못한 것
+- `check.py 3` · `check.py all`은 돌리지 않았다. 그래서 `[범위]` 줄은 없고, 범위는 git diff로만 확인했다.
+- 브라우저 화면 확인과 동시 예약 재현은 하지 않았다.
